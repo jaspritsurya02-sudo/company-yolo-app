@@ -24,10 +24,10 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Generate Android project & add Camera permission
+      - name: Generate Android project & add Camera + Internet permission
         run: |
           flutter create --platforms=android --org com.company.yolo .
-          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.INTERNET" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         run: flutter pub get
