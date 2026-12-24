@@ -31,7 +31,7 @@ class _YoloCameraScreenState extends State<YoloCameraScreen> {
         children: [
           YOLOView(
             controller: _controller,
-            modelPath: 'yolo26n',
+            modelPath: 'assets/models/yolo11n.tflite',
             task: YOLOTask.detect,
             confidenceThreshold: _confidence,
             iouThreshold: _iou,
