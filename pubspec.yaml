@@ -1,0 +1,15 @@
+name: company_yolo_app
+description: Real-time YOLO Person Detection App
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ultralytics_yolo: ^0.9.7
+
+flutter:
+  uses-material-design: true
