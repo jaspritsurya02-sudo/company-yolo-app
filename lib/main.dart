@@ -17,7 +17,6 @@ class _Detection {
 class _ByteTrack {
   final int id;
   Rect box;
-  Offset velocity;
   double score;
   int missedFrames;
   int age;
@@ -28,17 +27,12 @@ class _ByteTrack {
     required this.score,
     this.missedFrames = 0,
     this.age = 1,
-  }) : velocity = Offset.zero;
+  });
 
-  Rect predict() => box.shift(velocity);
+  // No velocity prediction -> stops box lagging/shifting when moving phone
+  Rect predict() => box;
 
   void update(Rect newBox, double newScore) {
-    final newCenter = newBox.center;
-    final oldCenter = box.center;
-    velocity = Offset(
-      velocity.dx * 0.6 + (newCenter.dx - oldCenter.dx) * 0.4,
-      velocity.dy * 0.6 + (newCenter.dy - oldCenter.dy) * 0.4,
-    );
     box = newBox;
     score = newScore;
     missedFrames = 0;
@@ -60,7 +54,7 @@ class _ByteTracker {
     this.highThresh = 0.45,
     this.lowThresh = 0.30,
     this.matchIouThresh = 0.25,
-    this.maxMissedFrames = 15,
+    this.maxMissedFrames = 10,
   });
 
   double _iou(Rect a, Rect b) {
@@ -244,7 +238,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
 
   void _resetStaleTimer() {
     _staleTimer?.cancel();
-    _staleTimer = Timer(const Duration(milliseconds: 350), () {
+    _staleTimer = Timer(const Duration(milliseconds: 220), () {
       if (!mounted) return;
       if (_activeTracks.isNotEmpty) {
         setState(() {
@@ -328,7 +322,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Logo + App Name directly below the logo
+                    // Logo + Kritilabs directly below logo
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Column(
@@ -336,7 +330,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Image.asset(
-                            'assets/icon.png',
+                            'assets/logo.png',
                             width: 44,
                             height: 44,
                             fit: BoxFit.contain,
@@ -349,7 +343,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'Kritilabs_Vaiot',
+                            'Kritilabs',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13,
