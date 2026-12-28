@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:ultralytics_yolo/ultralytics_yolo.dart';
@@ -57,9 +58,9 @@ class _ByteTracker {
 
   _ByteTracker({
     this.highThresh = 0.45,
-    this.lowThresh = 0.15,
+    this.lowThresh = 0.30,
     this.matchIouThresh = 0.25,
-    this.maxMissedFrames = 30,
+    this.maxMissedFrames = 15,
   });
 
   double _iou(Rect a, Rect b) {
@@ -111,7 +112,7 @@ class _ByteTracker {
     // STAGE 2: Low-Confidence Detections
     for (int d = 0; d < lowDets.length; d++) {
       int bestT = -1;
-      double bestIou = 0.20;
+      double bestIou = 0.25;
       for (int t = 0; t < _tracks.length; t++) {
         if (matchedTrackIdx.contains(t)) continue;
         final score = _iou(predictedBoxes[t], lowDets[d].box);
@@ -183,9 +184,10 @@ class _PersonBoxPainter extends CustomPainter {
 
       canvas.drawRect(rect, boxPaint);
 
+      final confText = (track.score * 100).toStringAsFixed(0);
       final textPainter = TextPainter(
         text: TextSpan(
-          text: 'ID: ${track.id}',
+          text: 'ID: ${track.id}  $confText%',
           style: const TextStyle(
             color: Colors.black,
             fontSize: 14,
@@ -226,6 +228,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
   int _activeCount = 0;
   int _totalUnique = 0;
   List<_ByteTrack> _activeTracks = [];
+  Timer? _staleTimer;
 
   @override
   void initState() {
@@ -233,13 +236,32 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
     _controller.setShowOverlays(false);
   }
 
+  @override
+  void dispose() {
+    _staleTimer?.cancel();
+    super.dispose();
+  }
+
+  void _resetStaleTimer() {
+    _staleTimer?.cancel();
+    _staleTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      if (_activeTracks.isNotEmpty) {
+        setState(() {
+          _activeTracks = [];
+          _activeCount = 0;
+        });
+      }
+    });
+  }
+
   void _onDetectionResult(List<YOLOResult> results) {
+    _resetStaleTimer();
     final rawDets = <_Detection>[];
 
     for (final r in results) {
-      // Person matum detect panrom (no leg/size/ratio filters)
       if (r.className.toLowerCase() != 'person') continue;
-      if (r.confidence < 0.15) continue;
+      if (r.confidence < _confidence) continue;
 
       rawDets.add(_Detection(r.normalizedBox, r.confidence));
     }
@@ -296,93 +318,135 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
             ),
           ),
 
-          // Top-Left: App Name
-          const SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'kritilabs_vaiot',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    shadows: [Shadow(blurRadius: 6, color: Colors.black)],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Top-Right (Side): Person Count Box
+          // Top Bar: Logo + App Name (below logo) + Horizontal Transparent PersonCount Box
           SafeArea(
             child: Align(
-              alignment: Alignment.topRight,
+              alignment: Alignment.topCenter,
               child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.greenAccent.withValues(alpha: 0.7),
-                      width: 1.2,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Logo + App Name directly below the logo
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Image.asset(
+                            'assets/icon.png',
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const Icon(
+                              Icons.videocam,
+                              color: Colors.greenAccent,
+                              size: 36,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Kritilabs_Vaiot',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              shadows: [
+                                Shadow(blurRadius: 6, color: Colors.black)
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Text(
-                        'COUNT',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
+                    const SizedBox(height: 8),
+                    // Horizontal Transparent PersonCount Box
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.greenAccent.withValues(alpha: 0.55),
+                          width: 1.0,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      _countRow('Active', '$_activeCount', Colors.greenAccent),
-                      const SizedBox(height: 4),
-                      _countRow('Total', '$_totalUnique', Colors.amber),
-                      const SizedBox(height: 6),
-                      GestureDetector(
-                        onTap: () {
-                          _tracker.reset();
-                          setState(() {
-                            _activeTracks = [];
-                            _activeCount = 0;
-                            _totalUnique = 0;
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'PersonCount',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              shadows: [
+                                Shadow(blurRadius: 4, color: Colors.black)
+                              ],
+                            ),
                           ),
-                          child: const Row(
+                          _countRow(
+                              'Active', '$_activeCount', Colors.greenAccent),
+                          _countRow('Total', '$_totalUnique', Colors.amber),
+                          Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.refresh,
-                                  color: Colors.white, size: 14),
-                              SizedBox(width: 4),
-                              Text(
-                                'Reset',
-                                style: TextStyle(
-                                    color: Colors.white, fontSize: 11),
+                              GestureDetector(
+                                onTap: () {
+                                  _controller.switchCamera();
+                                  _tracker.reset();
+                                  setState(() {
+                                    _activeTracks = [];
+                                    _activeCount = 0;
+                                    _totalUnique = 0;
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(
+                                    Icons.cameraswitch,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () {
+                                  _tracker.reset();
+                                  setState(() {
+                                    _activeTracks = [];
+                                    _activeCount = 0;
+                                    _totalUnique = 0;
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(
+                                    Icons.refresh,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -418,14 +482,19 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
       children: [
         Text(
           '$label: ',
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+          ),
         ),
         Text(
           value,
           style: TextStyle(
             color: color,
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
+            shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
           ),
         ),
       ],
