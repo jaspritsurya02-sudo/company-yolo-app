@@ -24,13 +24,17 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Generate Android project & add Camera permission
+      - name: Generate Android project & add permissions + app name
         run: |
-          flutter create --platforms=android --org com.company.yolo .
-          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          flutter create --platforms=android --org com.kritilabs.yolo .
+          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.INTERNET" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="Krittylab_vaiot"/' android/app/src/main/AndroidManifest.xml
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Generate App Launcher Icon
+        run: dart run flutter_launcher_icons
 
       - name: Build Release APK
         run: flutter build apk --release
