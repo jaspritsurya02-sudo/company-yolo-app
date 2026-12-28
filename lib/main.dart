@@ -57,7 +57,7 @@ class _YoloCameraScreenState extends State<YoloCameraScreen> {
                       style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.2),
                     ),
                     const Text(
-                      'YOLO26n',
+                      'YOLO11n',
                       style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     Text(
