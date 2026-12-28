@@ -33,8 +33,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Print YOLOView parameters
-        run: grep -n -A 25 "const YOLOView(" ~/.pub-cache/hosted/pub.dev/ultralytics_yolo-*/lib/yolo_view.dart || true
+      - name: Find Android overlay file
+        run: grep -rn -i "overlay\|drawBoxes\|onDraw" ~/.pub-cache/hosted/pub.dev/ultralytics_yolo-*/android/src/main/ || true
 
       - name: Generate App Launcher Icon
         run: dart run flutter_launcher_icons
