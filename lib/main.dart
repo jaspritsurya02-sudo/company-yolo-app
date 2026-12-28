@@ -227,6 +227,12 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
   int _totalUnique = 0;
   List<_ByteTrack> _activeTracks = [];
 
+  @override
+  void initState() {
+    super.initState();
+    _controller.setShowOverlays(false);
+  }
+
   void _onDetectionResult(List<YOLOResult> results) {
     final rawDets = <_Detection>[];
 
@@ -282,7 +288,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
             controller: _controller,
             modelPath: 'assets/models/yolo11n.tflite',
             task: YOLOTask.detect,
-            
             onResult: _onDetectionResult,
           ),
           IgnorePointer(
