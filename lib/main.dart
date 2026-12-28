@@ -123,7 +123,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Krittylab_vaiot',
+                    'Kritilabs_vaiot',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
