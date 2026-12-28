@@ -231,18 +231,11 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
     final rawDets = <_Detection>[];
 
     for (final r in results) {
+      // Person matum detect panrom (no leg/size/ratio filters)
       if (r.className.toLowerCase() != 'person') continue;
-
-      final box = r.normalizedBox;
       if (r.confidence < 0.15) continue;
 
-      // Leg / partial false detection filters
-      if (box.height < 0.22 || box.width < 0.09) continue;
-      final ratio = box.height / (box.width + 1e-6);
-      if (ratio < 1.1 || ratio > 4.5) continue;
-      if (box.top > 0.65) continue;
-
-      rawDets.add(_Detection(box, r.confidence));
+      rawDets.add(_Detection(r.normalizedBox, r.confidence));
     }
 
     // Duplicate/inner box removal
