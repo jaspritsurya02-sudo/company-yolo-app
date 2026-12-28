@@ -282,7 +282,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
             controller: _controller,
             modelPath: 'assets/models/yolo11n.tflite',
             task: YOLOTask.detect,
-            showOverlays: false,
+            
             onResult: _onDetectionResult,
           ),
           IgnorePointer(
