@@ -330,7 +330,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Image.asset(
-                            'assets/logo.png',
+                            'assets/models/icon/app_icon.png',
                             width: 44,
                             height: 44,
                             fit: BoxFit.contain,
