@@ -50,12 +50,12 @@ class _ByteTracker {
   final int maxMissedFrames;
 
   _ByteTracker({
-    this.highThresh = 0.45,
-    this.lowThresh = 0.35,
-    this.matchIouThresh = 0.25,
-    // Kept at 15 for Re-ID so Total count doesn't jump quickly,
-    // while only missedFrames == 0 are drawn on screen.
-    this.maxMissedFrames = 15,
+    this.highThresh = 0.50,
+    this.lowThresh = 0.25,
+    this.matchIouThresh = 0.15,
+    // Memory-la 25 frames irukum (Re-ID steady-ah irukka),
+    // aana screen-la missedFrames == 0 mattum thaan draw aagum.
+    this.maxMissedFrames = 25,
   });
 
   double _iou(Rect a, Rect b) {
@@ -67,6 +67,24 @@ class _ByteTracker {
         max(0.0, interRight - interLeft) * max(0.0, interBottom - interTop);
     final unionArea = a.width * a.height + b.width * b.height - interArea;
     return unionArea <= 0 ? 0.0 : interArea / unionArea;
+  }
+
+  double _centerDist(Rect a, Rect b) {
+    final dx = a.center.dx - b.center.dx;
+    final dy = a.center.dy - b.center.dy;
+    return sqrt(dx * dx + dy * dy);
+  }
+
+  // IoU kammiya irunthaalum center pakkathula iruntha match aagum
+  double _matchScore(Rect trackBox, Rect detBox) {
+    final iou = _iou(trackBox, detBox);
+    if (iou >= matchIouThresh) return iou + 1.0; // Priority for IoU match
+    final maxDim = max(trackBox.width, trackBox.height);
+    final dist = _centerDist(trackBox, detBox);
+    if (maxDim > 0 && dist < maxDim * 0.65) {
+      return 1.0 - (dist / (maxDim * 0.65)); // Center-distance fallback
+    }
+    return -1.0;
   }
 
   List<_ByteTrack> update(List<_Detection> detections) {
@@ -88,12 +106,12 @@ class _ByteTracker {
     // STAGE 1: High-Confidence Detections
     for (int d = 0; d < highDets.length; d++) {
       int bestT = -1;
-      double bestIou = matchIouThresh;
+      double bestScore = 0.0;
       for (int t = 0; t < _tracks.length; t++) {
         if (matchedTrackIdx.contains(t)) continue;
-        final score = _iou(predictedBoxes[t], highDets[d].box);
-        if (score > bestIou) {
-          bestIou = score;
+        final score = _matchScore(predictedBoxes[t], highDets[d].box);
+        if (score > bestScore) {
+          bestScore = score;
           bestT = t;
         }
       }
@@ -107,12 +125,12 @@ class _ByteTracker {
     // STAGE 2: Low-Confidence Detections
     for (int d = 0; d < lowDets.length; d++) {
       int bestT = -1;
-      double bestIou = 0.25;
+      double bestScore = 0.0;
       for (int t = 0; t < _tracks.length; t++) {
         if (matchedTrackIdx.contains(t)) continue;
-        final score = _iou(predictedBoxes[t], lowDets[d].box);
-        if (score > bestIou) {
-          bestIou = score;
+        final score = _matchScore(predictedBoxes[t], lowDets[d].box);
+        if (score > bestScore) {
+          bestScore = score;
           bestT = t;
         }
       }
@@ -146,12 +164,7 @@ class _ByteTracker {
       }
     }
 
-    // Return a fresh copy of ONLY currently visible tracks (missedFrames == 0)
     return List.of(_tracks.where((t) => t.missedFrames == 0));
-  }
-
-  void clearActiveTracks() {
-    _tracks.clear();
   }
 
   void reset() {
@@ -163,7 +176,6 @@ class _ByteTracker {
 
 class _PersonBoxPainter extends CustomPainter {
   final List<_ByteTrack> tracks;
-  // Portrait camera preview is usually 3:4 (0.75)
   final double cameraAspectRatio;
 
   _PersonBoxPainter(this.tracks, {this.cameraAspectRatio = 0.75});
@@ -178,7 +190,6 @@ class _PersonBoxPainter extends CustomPainter {
     double offsetX = 0;
     double offsetY = 0;
 
-    // Cover scaling math (matches YOLOView camera preview crop)
     if (screenRatio < cameraAspectRatio) {
       scaleY = size.height;
       scaleX = size.height * cameraAspectRatio;
@@ -269,7 +280,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
     _staleTimer?.cancel();
     _staleTimer = Timer(const Duration(milliseconds: 220), () {
       if (!mounted) return;
-      _tracker.clearActiveTracks();
+      // Tracker memory-a delete pannama, UI boxes-a mattum hide pannum
       if (_activeTracks.isNotEmpty || _activeCount != 0) {
         setState(() {
           _activeTracks = [];
@@ -289,7 +300,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
       rawDets.add(_Detection(r.normalizedBox, r.confidence));
     }
 
-    // If no persons detected in this frame, clear active boxes immediately
     if (rawDets.isEmpty) {
       _staleTimer?.cancel();
       _tracker.update([]);
@@ -303,10 +313,8 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
       return;
     }
 
-    // Reset watchdog timer only when valid person detections arrive
     _resetStaleTimer();
 
-    // Duplicate/inner box removal
     rawDets.sort((a, b) =>
         (b.box.width * b.box.height).compareTo(a.box.width * a.box.height));
     final cleanDets = <_Detection>[];
@@ -358,7 +366,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
             ),
           ),
 
-          // Top Bar: Logo + App Name (below logo) + Horizontal Transparent PersonCount Box
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
@@ -368,7 +375,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Logo + Kritilabs directly below logo
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Column(
@@ -403,7 +409,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    // Horizontal Transparent PersonCount Box
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
@@ -494,7 +499,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
             ),
           ),
 
-          // Bottom sliders
           Positioned(
             left: 16,
             right: 16,
