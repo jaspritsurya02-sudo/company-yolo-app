@@ -29,7 +29,6 @@ class _ByteTrack {
     this.age = 1,
   });
 
-  // No velocity prediction -> stops box lagging/shifting when moving phone
   Rect predict() => box;
 
   void update(Rect newBox, double newScore) {
@@ -45,16 +44,16 @@ class _ByteTracker {
   int _nextId = 1;
   int totalUniqueCount = 0;
 
-  final double highThresh;
+  double highThresh;
   final double lowThresh;
   final double matchIouThresh;
   final int maxMissedFrames;
 
   _ByteTracker({
     this.highThresh = 0.45,
-    this.lowThresh = 0.30,
-    this.matchIouThresh = 0.25,
-    this.maxMissedFrames = 10,
+    this.lowThresh = 0.35,
+    this.matchIouThresh = 0.30,
+    this.maxMissedFrames = 3, // Reduced from 10 to prevent ghost IDs sticking
   });
 
   double _iou(Rect a, Rect b) {
@@ -106,7 +105,7 @@ class _ByteTracker {
     // STAGE 2: Low-Confidence Detections
     for (int d = 0; d < lowDets.length; d++) {
       int bestT = -1;
-      double bestIou = 0.25;
+      double bestIou = 0.30;
       for (int t = 0; t < _tracks.length; t++) {
         if (matchedTrackIdx.contains(t)) continue;
         final score = _iou(predictedBoxes[t], lowDets[d].box);
@@ -145,7 +144,12 @@ class _ByteTracker {
       }
     }
 
-    return List.unmodifiable(_tracks.where((t) => t.missedFrames == 0));
+    // Return a fresh copy of ONLY currently visible tracks (missedFrames == 0)
+    return List.of(_tracks.where((t) => t.missedFrames == 0));
+  }
+
+  void clearActiveTracks() {
+    _tracks.clear();
   }
 
   void reset() {
@@ -161,6 +165,8 @@ class _PersonBoxPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (tracks.isEmpty) return;
+
     final boxPaint = Paint()
       ..color = Colors.greenAccent
       ..style = PaintingStyle.stroke
@@ -228,6 +234,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
   void initState() {
     super.initState();
     _controller.setShowOverlays(false);
+    _tracker.highThresh = _confidence;
   }
 
   @override
@@ -240,7 +247,8 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
     _staleTimer?.cancel();
     _staleTimer = Timer(const Duration(milliseconds: 220), () {
       if (!mounted) return;
-      if (_activeTracks.isNotEmpty) {
+      _tracker.clearActiveTracks();
+      if (_activeTracks.isNotEmpty || _activeCount != 0) {
         setState(() {
           _activeTracks = [];
           _activeCount = 0;
@@ -250,7 +258,6 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
   }
 
   void _onDetectionResult(List<YOLOResult> results) {
-    _resetStaleTimer();
     final rawDets = <_Detection>[];
 
     for (final r in results) {
@@ -259,6 +266,23 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
 
       rawDets.add(_Detection(r.normalizedBox, r.confidence));
     }
+
+    // If no persons detected in this frame, clear active boxes immediately
+    if (rawDets.isEmpty) {
+      _staleTimer?.cancel();
+      _tracker.update([]);
+      if (!mounted) return;
+      if (_activeTracks.isNotEmpty || _activeCount != 0) {
+        setState(() {
+          _activeTracks = [];
+          _activeCount = 0;
+        });
+      }
+      return;
+    }
+
+    // Reset watchdog timer only when valid person detections arrive
+    _resetStaleTimer();
 
     // Duplicate/inner box removal
     rawDets.sort((a, b) =>
@@ -392,6 +416,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                               GestureDetector(
                                 onTap: () {
                                   _controller.switchCamera();
+                                  _staleTimer?.cancel();
                                   _tracker.reset();
                                   setState(() {
                                     _activeTracks = [];
@@ -415,6 +440,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
                               const SizedBox(width: 6),
                               GestureDetector(
                                 onTap: () {
+                                  _staleTimer?.cancel();
                                   _tracker.reset();
                                   setState(() {
                                     _activeTracks = [];
@@ -455,7 +481,10 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _sliderRow('Confidence', _confidence, 0.15, 0.90, (v) {
-                  setState(() => _confidence = v);
+                  setState(() {
+                    _confidence = v;
+                    _tracker.highThresh = v;
+                  });
                   _controller.setConfidenceThreshold(v);
                 }),
                 _sliderRow('IoU', _iou, 0.10, 0.90, (v) {
