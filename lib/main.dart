@@ -52,8 +52,10 @@ class _ByteTracker {
   _ByteTracker({
     this.highThresh = 0.45,
     this.lowThresh = 0.35,
-    this.matchIouThresh = 0.30,
-    this.maxMissedFrames = 3, // Reduced from 10 to prevent ghost IDs sticking
+    this.matchIouThresh = 0.25,
+    // Kept at 15 for Re-ID so Total count doesn't jump quickly,
+    // while only missedFrames == 0 are drawn on screen.
+    this.maxMissedFrames = 15,
   });
 
   double _iou(Rect a, Rect b) {
@@ -105,7 +107,7 @@ class _ByteTracker {
     // STAGE 2: Low-Confidence Detections
     for (int d = 0; d < lowDets.length; d++) {
       int bestT = -1;
-      double bestIou = 0.30;
+      double bestIou = 0.25;
       for (int t = 0; t < _tracks.length; t++) {
         if (matchedTrackIdx.contains(t)) continue;
         final score = _iou(predictedBoxes[t], lowDets[d].box);
@@ -161,11 +163,31 @@ class _ByteTracker {
 
 class _PersonBoxPainter extends CustomPainter {
   final List<_ByteTrack> tracks;
-  _PersonBoxPainter(this.tracks);
+  // Portrait camera preview is usually 3:4 (0.75)
+  final double cameraAspectRatio;
+
+  _PersonBoxPainter(this.tracks, {this.cameraAspectRatio = 0.75});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (tracks.isEmpty) return;
+
+    final screenRatio = size.width / size.height;
+    double scaleX = size.width;
+    double scaleY = size.height;
+    double offsetX = 0;
+    double offsetY = 0;
+
+    // Cover scaling math (matches YOLOView camera preview crop)
+    if (screenRatio < cameraAspectRatio) {
+      scaleY = size.height;
+      scaleX = size.height * cameraAspectRatio;
+      offsetX = (size.width - scaleX) / 2;
+    } else {
+      scaleX = size.width;
+      scaleY = size.width / cameraAspectRatio;
+      offsetY = (size.height - scaleY) / 2;
+    }
 
     final boxPaint = Paint()
       ..color = Colors.greenAccent
@@ -176,10 +198,10 @@ class _PersonBoxPainter extends CustomPainter {
 
     for (final track in tracks) {
       final rect = Rect.fromLTRB(
-        track.box.left * size.width,
-        track.box.top * size.height,
-        track.box.right * size.width,
-        track.box.bottom * size.height,
+        offsetX + track.box.left * scaleX,
+        offsetY + track.box.top * scaleY,
+        offsetX + track.box.right * scaleX,
+        offsetY + track.box.bottom * scaleY,
       );
 
       canvas.drawRect(rect, boxPaint);
@@ -198,7 +220,7 @@ class _PersonBoxPainter extends CustomPainter {
       )..layout();
 
       final labelRect = Rect.fromLTWH(
-        rect.left,
+        max(0, rect.left),
         max(0, rect.top - textPainter.height - 6),
         textPainter.width + 10,
         textPainter.height + 4,
@@ -223,7 +245,7 @@ class _PersonTrackerPageState extends State<PersonTrackerPage> {
   final YOLOViewController _controller = YOLOViewController();
   final _ByteTracker _tracker = _ByteTracker();
 
-  double _confidence = 0.45;
+  double _confidence = 0.50;
   double _iou = 0.50;
   int _activeCount = 0;
   int _totalUnique = 0;
